@@ -29,6 +29,7 @@ source .venv/bin/activate
 pip install -e .[dev]
 pytest
 dollar-agent collect-banreservas
+dollar-agent collect-bhd
 dollar-agent collect-all
 dollar-agent compare-latest
 dollar-agent check-stale --stale-after-minutes 30
@@ -36,7 +37,7 @@ dollar-agent check-stale --stale-after-minutes 30
 
 ## Current Limitations
 
-- Only Banreservas is integrated as a live source so far.
+- Banreservas and BHD are integrated as live official sources.
 - The forecast is a conservative baseline, not a production-grade model.
 - Alerts and schedulers are not implemented yet.
 

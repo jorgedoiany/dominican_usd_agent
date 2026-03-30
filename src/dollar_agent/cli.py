@@ -9,6 +9,7 @@ from dollar_agent.forecasting import forecast_next_day
 from dollar_agent.monitoring import evaluate_source_freshness
 from dollar_agent.pipeline import run_collection_cycle, run_collection_cycle_resilient
 from dollar_agent.sources.banreservas import BanreservasRateSource
+from dollar_agent.sources.bhd import BhdRateSource
 from dollar_agent.sources import build_default_sources
 from dollar_agent.sources.json_file import JsonFileRateSource
 from dollar_agent.storage import ObservationStore
@@ -31,6 +32,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Fetch the current Banreservas USD/DOP rates and store them",
     )
     collect_banreservas.set_defaults(handler=handle_collect_banreservas)
+
+    collect_bhd = subparsers.add_parser(
+        "collect-bhd",
+        help="Fetch the current BHD USD/DOP rates and store them",
+    )
+    collect_bhd.set_defaults(handler=handle_collect_bhd)
 
     collect_all = subparsers.add_parser(
         "collect-all",
@@ -93,6 +100,19 @@ def handle_collect_banreservas(args: argparse.Namespace) -> int:
         print("no observations collected")
         return 1
     print(f"ingested {len(observations)} observations from Banreservas")
+    print(f"best buy: {snapshot.best_buy.observation.source_name} @ {snapshot.best_buy.observation.buy_rate}")
+    print(f"best sell: {snapshot.best_sell.observation.source_name} @ {snapshot.best_sell.observation.sell_rate}")
+    return 0
+
+
+def handle_collect_bhd(args: argparse.Namespace) -> int:
+    store = ObservationStore(Path(args.db))
+    store.initialize()
+    observations, snapshot = run_collection_cycle([BhdRateSource()], store)
+    if snapshot is None:
+        print("no observations collected")
+        return 1
+    print(f"ingested {len(observations)} observations from BHD")
     print(f"best buy: {snapshot.best_buy.observation.source_name} @ {snapshot.best_buy.observation.buy_rate}")
     print(f"best sell: {snapshot.best_sell.observation.source_name} @ {snapshot.best_sell.observation.sell_rate}")
     return 0
