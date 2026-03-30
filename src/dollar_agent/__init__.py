@@ -4,6 +4,7 @@ __all__ = [
     "comparison",
     "forecasting",
     "models",
+    "monitoring",
     "pipeline",
     "storage",
 ]

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import argparse
+from datetime import UTC, datetime
 from pathlib import Path
 
 from dollar_agent.comparison import build_market_snapshot
 from dollar_agent.forecasting import forecast_next_day
+from dollar_agent.monitoring import evaluate_source_freshness
 from dollar_agent.pipeline import run_collection_cycle
 from dollar_agent.sources.banreservas import BanreservasRateSource
 from dollar_agent.sources.json_file import JsonFileRateSource
@@ -36,6 +38,20 @@ def build_parser() -> argparse.ArgumentParser:
     forecast = subparsers.add_parser("forecast", help="Forecast one day ahead from stored history")
     forecast.add_argument("--source", default=None, help="Optional source name filter")
     forecast.set_defaults(handler=handle_forecast)
+
+    stale = subparsers.add_parser("check-stale", help="Check stale sources using latest stored observations")
+    stale.add_argument(
+        "--stale-after-minutes",
+        type=int,
+        default=30,
+        help="Mark a source as stale when its latest observation is older than this threshold",
+    )
+    stale.add_argument(
+        "--fail-on-stale",
+        action="store_true",
+        help="Return exit code 2 if any source is stale",
+    )
+    stale.set_defaults(handler=handle_check_stale)
 
     return parser
 
@@ -85,6 +101,33 @@ def handle_forecast(args: argparse.Namespace) -> int:
             f"{forecast.source_name}: buy {forecast.predicted_buy} [{forecast.low_buy}, {forecast.high_buy}] "
             f"sell {forecast.predicted_sell} [{forecast.low_sell}, {forecast.high_sell}]"
         )
+    return 0
+
+
+def handle_check_stale(args: argparse.Namespace) -> int:
+    store = ObservationStore(Path(args.db))
+    latest = store.list_latest_by_source()
+    if not latest:
+        print("no observations available")
+        return 1
+
+    freshness = evaluate_source_freshness(
+        latest,
+        stale_after_minutes=args.stale_after_minutes,
+        now=datetime.now(UTC),
+    )
+    any_stale = False
+    for item in freshness:
+        status = "STALE" if item.stale else "FRESH"
+        if item.stale:
+            any_stale = True
+        print(
+            f"{item.source_name}: {status} age={item.age_minutes:.1f}m "
+            f"observed_at={item.latest_observed_at.isoformat()}"
+        )
+
+    if args.fail_on_stale and any_stale:
+        return 2
     return 0
 
 

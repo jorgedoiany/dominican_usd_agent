@@ -94,3 +94,9 @@ class ObservationStore:
             )
             for row in rows
         ]
+
+    def list_latest_by_source(self) -> list[RateObservation]:
+        latest_by_source: dict[str, RateObservation] = {}
+        for observation in self.list_history():
+            latest_by_source[observation.source_name] = observation
+        return [latest_by_source[name] for name in sorted(latest_by_source)]
