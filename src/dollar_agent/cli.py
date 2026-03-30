@@ -5,6 +5,8 @@ from pathlib import Path
 
 from dollar_agent.comparison import build_market_snapshot
 from dollar_agent.forecasting import forecast_next_day
+from dollar_agent.pipeline import run_collection_cycle
+from dollar_agent.sources.banreservas import BanreservasRateSource
 from dollar_agent.sources.json_file import JsonFileRateSource
 from dollar_agent.storage import ObservationStore
 
@@ -20,6 +22,12 @@ def build_parser() -> argparse.ArgumentParser:
     ingest = subparsers.add_parser("ingest-json", help="Ingest observations from a local JSON file")
     ingest.add_argument("path", help="Path to the JSON file")
     ingest.set_defaults(handler=handle_ingest_json)
+
+    collect_banreservas = subparsers.add_parser(
+        "collect-banreservas",
+        help="Fetch the current Banreservas USD/DOP rates and store them",
+    )
+    collect_banreservas.set_defaults(handler=handle_collect_banreservas)
 
     compare = subparsers.add_parser("compare", help="Compare the latest observations in a JSON file")
     compare.add_argument("path", help="Path to the JSON file")
@@ -45,6 +53,19 @@ def handle_ingest_json(args: argparse.Namespace) -> int:
     observations = JsonFileRateSource(Path(args.path)).fetch_rates()
     store.save(observations)
     print(f"ingested {len(observations)} observations")
+    return 0
+
+
+def handle_collect_banreservas(args: argparse.Namespace) -> int:
+    store = ObservationStore(Path(args.db))
+    store.initialize()
+    observations, snapshot = run_collection_cycle([BanreservasRateSource()], store)
+    if snapshot is None:
+        print("no observations collected")
+        return 1
+    print(f"ingested {len(observations)} observations from Banreservas")
+    print(f"best buy: {snapshot.best_buy.observation.source_name} @ {snapshot.best_buy.observation.buy_rate}")
+    print(f"best sell: {snapshot.best_sell.observation.source_name} @ {snapshot.best_sell.observation.sell_rate}")
     return 0
 
 
