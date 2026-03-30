@@ -29,6 +29,8 @@ source .venv/bin/activate
 pip install -e .[dev]
 pytest
 dollar-agent collect-banreservas
+dollar-agent collect-all
+dollar-agent compare-latest
 dollar-agent check-stale --stale-after-minutes 30
 ```
 

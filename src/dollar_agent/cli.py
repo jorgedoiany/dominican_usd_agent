@@ -7,8 +7,9 @@ from pathlib import Path
 from dollar_agent.comparison import build_market_snapshot
 from dollar_agent.forecasting import forecast_next_day
 from dollar_agent.monitoring import evaluate_source_freshness
-from dollar_agent.pipeline import run_collection_cycle
+from dollar_agent.pipeline import run_collection_cycle, run_collection_cycle_resilient
 from dollar_agent.sources.banreservas import BanreservasRateSource
+from dollar_agent.sources import build_default_sources
 from dollar_agent.sources.json_file import JsonFileRateSource
 from dollar_agent.storage import ObservationStore
 
@@ -31,9 +32,21 @@ def build_parser() -> argparse.ArgumentParser:
     )
     collect_banreservas.set_defaults(handler=handle_collect_banreservas)
 
+    collect_all = subparsers.add_parser(
+        "collect-all",
+        help="Collect rates from all enabled official sources and store successful observations",
+    )
+    collect_all.set_defaults(handler=handle_collect_all)
+
     compare = subparsers.add_parser("compare", help="Compare the latest observations in a JSON file")
     compare.add_argument("path", help="Path to the JSON file")
     compare.set_defaults(handler=handle_compare)
+
+    compare_latest = subparsers.add_parser(
+        "compare-latest",
+        help="Compare the latest stored observation per source",
+    )
+    compare_latest.set_defaults(handler=handle_compare_latest)
 
     forecast = subparsers.add_parser("forecast", help="Forecast one day ahead from stored history")
     forecast.add_argument("--source", default=None, help="Optional source name filter")
@@ -85,9 +98,41 @@ def handle_collect_banreservas(args: argparse.Namespace) -> int:
     return 0
 
 
+def handle_collect_all(args: argparse.Namespace) -> int:
+    store = ObservationStore(Path(args.db))
+    store.initialize()
+    observations, snapshot, errors = run_collection_cycle_resilient(build_default_sources(), store)
+
+    for error in errors:
+        print(f"source error: {error.source_name} -> {error.error}")
+
+    if snapshot is None:
+        print("no observations collected")
+        return 1
+
+    print(f"ingested {len(observations)} observations from {snapshot.observation_count} source entries")
+    print(f"best buy: {snapshot.best_buy.observation.source_name} @ {snapshot.best_buy.observation.buy_rate}")
+    print(f"best sell: {snapshot.best_sell.observation.source_name} @ {snapshot.best_sell.observation.sell_rate}")
+    return 0 if not errors else 2
+
+
 def handle_compare(args: argparse.Namespace) -> int:
     observations = JsonFileRateSource(Path(args.path)).fetch_rates()
     snapshot = build_market_snapshot(observations)
+    print(f"best buy: {snapshot.best_buy.observation.source_name} @ {snapshot.best_buy.observation.buy_rate}")
+    print(f"best sell: {snapshot.best_sell.observation.source_name} @ {snapshot.best_sell.observation.sell_rate}")
+    return 0
+
+
+def handle_compare_latest(args: argparse.Namespace) -> int:
+    store = ObservationStore(Path(args.db))
+    latest = store.list_latest_by_source()
+    if not latest:
+        print("no observations available")
+        return 1
+
+    snapshot = build_market_snapshot(latest)
+    print(f"sources considered: {snapshot.observation_count}")
     print(f"best buy: {snapshot.best_buy.observation.source_name} @ {snapshot.best_buy.observation.buy_rate}")
     print(f"best sell: {snapshot.best_sell.observation.source_name} @ {snapshot.best_sell.observation.sell_rate}")
     return 0
